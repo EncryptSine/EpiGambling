@@ -83,6 +83,63 @@ wait_for_bridge() {
     return 1
 }
 
+# Prints the serial port of the ESP32, using pyserial from the venv
+# (same library as the bridge, works on Linux and macOS).
+# Exit codes: 0 = found, 1 = not plugged in, 2 = pyserial not installed.
+find_esp32() {
+    "$PYTHON" - <<'EOF'
+import sys
+try:
+    import serial.tools.list_ports
+except ImportError:
+    sys.exit(2)
+
+# USB IDs (VID, PID) of the usual USB-serial chips on ESP32 boards
+ESP32_USB_IDS = {
+    (0x10C4, 0xEA60),  # Silicon Labs CP210x
+    (0x1A86, 0x7523),  # WCH CH340
+    (0x1A86, 0x55D4),  # WCH CH9102
+    (0x303A, 0x1001),  # ESP32-S3/C3 native USB
+}
+for port in serial.tools.list_ports.comports():
+    if (port.vid, port.pid) in ESP32_USB_IDS:
+        print(port.device)
+        sys.exit(0)
+sys.exit(1)
+EOF
+}
+
+check_esp32() {
+    local port status
+    port="$(find_esp32)"
+    status=$?
+    case $status in
+        0) ;;
+        1)
+            echo "ESP32 non détecté."
+            echo "   Vérifie que le câble USB de l'ESP32 est bien branché au NUC, puis relance."
+            return 1 ;;
+        2)
+            echo "Le module pyserial est introuvable dans $PYTHON."
+            echo "   Lance d'abord l'installation (voir README.md)."
+            return 1 ;;
+        *)
+            echo "Erreur inattendue pendant la recherche de l'ESP32 (code $status)."
+            return 1 ;;
+    esac
+
+    # Plugged in but not accessible: the user is probably not in the
+    # "dialout" group yet (or did not log out / back in after adding it).
+    if [[ ! -r "$port" || ! -w "$port" ]]; then
+        echo "ESP32 détecté sur $port, mais pas les droits d'accès."
+        echo "   Lance : sudo usermod -aG dialout \$USER"
+        echo "   puis déconnecte-toi et reconnecte-toi (ou redémarre le NUC)."
+        return 1
+    fi
+
+    echo "ESP32 détecté sur $port."
+}
+
 do_start() {
     if is_running; then
         echo "EpiGambling est déjà en marche (PID $(cat "$PID_FILE"))."
@@ -99,7 +156,7 @@ do_start() {
         return 1
     fi
 
-    echo "[start] check that the ESP32 is plugged in"
+    check_esp32 || return 1
 
     start_bridge
     echo "Pont Python lancé (PID $(cat "$PID_FILE"), logs : $LOG_FILE)."
