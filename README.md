@@ -13,3 +13,8 @@ Ouvrez usb-control.py et remplacez la variable SERIAL_PORT par le port connecté
 ##### Lancement
 Vous pouvez désormais lancer le script python. Pour ce faire, cherchez cmd dans le recherche windows, et executez __cd 'votre path'__, puis __python usb-control.py__. Pour copier votre path, ouvrez le dossier où vous avez extrait le projet sur file explorer, puis double cliquez la barre où se trouve la "route", à coté de la barre de recherche.
 Une fois le script lancé, ouvrez index.html. Vous pouvez appuyez sur le boutton pour lancer la machine.
+### Remerciements :
+- Mathyllein - Idée et prototypage de base
+- Evann - Achat des matériaux et idées
+- Victor - Maintien et mise à jour du projet
+- Evan - Maintien et amélioration conséquente du projet
