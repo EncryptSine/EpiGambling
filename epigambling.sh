@@ -21,6 +21,7 @@ LOG_DIR="logs"
 LOG_FILE="$LOG_DIR/bridge.log"
 WS_PORT=8765
 START_TIMEOUT=10  # seconds to wait for the WebSocket server
+STOP_TIMEOUT=8    # seconds to wait for a clean exit before SIGKILL
 PROFILE_DIR="$PWD/kiosk-profile"  # dedicated Firefox profile (absolute path)
 GAME_URL="file://$PWD/index.html"
 
@@ -212,9 +213,55 @@ do_start() {
     echo "   (Alt+Tab pour revenir à un terminal, F12 pour la console du jeu)"
 }
 
+# Stops process $1 (display name $2, for messages) and waits until it is
+# really gone. Must NOT return while the process is still alive: `reset`
+# calls do_start right after, and a Firefox that is still closing keeps a
+# lock on the profile ("Firefox is already running" popup).
+stop_process() {
+    local pid="$1" name="$2" waited=0
+
+    # SIGTERM first: Firefox closes its profile cleanly (removes its lock).
+    kill "$pid" 2>/dev/null || return 0  # already gone
+    while kill -0 "$pid" 2>/dev/null; do
+        if (( waited >= STOP_TIMEOUT * 2 )); then
+            echo "$name ne répond pas après ${STOP_TIMEOUT}s, arrêt forcé."
+            kill -9 "$pid" 2>/dev/null
+            # SIGKILL is immediate, but give the kernel a moment to reap it.
+            sleep 0.5
+            break
+        fi
+        sleep 0.5
+        (( waited++ ))
+    done
+    echo "$name arrêté."
+}
+
+# Prints the PIDs of the kiosk Firefox (main process only: it is the one
+# launched with our profile path, its content processes die with it).
+# Never matches a personal Firefox window, which uses another profile.
+find_kiosk_firefox() {
+    pgrep -f -- "--profile $PROFILE_DIR"
+}
+
 do_stop() {
-    echo "[stop] stop the Python bridge"
-    echo "[stop] close the kiosk Firefox window"
+    local stopped=0 ff_pid
+
+    if is_running; then
+        stop_process "$(cat "$PID_FILE")" "pont Python"
+        stopped=1
+    fi
+    rm -f "$PID_FILE"
+
+    for ff_pid in $(find_kiosk_firefox); do
+        stop_process "$ff_pid" "Firefox (jeu)"
+        stopped=1
+    done
+
+    if (( stopped )); then
+        echo "EpiGambling arrêté."
+    else
+        echo "EpiGambling n'était pas lancé."
+    fi
 }
 
 usage() {
